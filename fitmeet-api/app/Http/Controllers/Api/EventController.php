@@ -322,12 +322,12 @@ class EventController extends Controller
         if ($dateStr)              $parts[] = $dateStr;
         if ($event->duration_minutes) $parts[] = $event->duration_minutes . ' min';
         if ($event->distance_km)   $parts[] = $event->distance_km . ' km';
-        if ($event->elevation_gain) $parts[] = 'â†‘' . $event->elevation_gain . ' m';
+        if ($event->elevation_gain) $parts[] = '↑' . $event->elevation_gain . ' m';
         if ($event->skill_level)   $parts[] = ucfirst($event->skill_level);
         $parts[] = $event->participants_count . ' going';
         if ($event->description)   $parts[] = $event->description;
 
-        $description = mb_substr(implode(' Â· ', array_filter($parts)), 0, 300);
+        $description = mb_substr(implode(' · ', array_filter($parts)), 0, 300);
 
         $image = $siteUrl . '/logo_full.png';
         if ($event->image_path) {
