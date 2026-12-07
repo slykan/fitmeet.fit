@@ -121,11 +121,15 @@ function ImageEventCover({ event, src }: { event: SharedEvent; src: string }) {
   const dateParts = formatEventDateParts(event.schedule.start_at, event.schedule.timezone)
 
   return (
-    <div className="relative h-[260px] sm:h-[360px] overflow-hidden" style={{ background: '#07110d' }}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- slika s API domene, static export */}
-      <img src={src} alt={event.title} className="absolute inset-0 h-full w-full object-cover" />
-      <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(7,17,13,0) 45%, rgba(7,16,25,0.85) 100%)' }} />
-      <div className="absolute inset-x-4 bottom-4 grid grid-cols-3 gap-2 sm:max-w-lg">
+    <div style={{ background: '#07110d' }}>
+      {/* Cijela slika u prirodnom omjeru; zamućena kopija popunjava rubove kad je slika uska (portret). */}
+      <div className="relative overflow-hidden">
+        {/* eslint-disable-next-line @next/next/no-img-element -- slika s API domene, static export */}
+        <img src={src} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-40" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt={event.title} className="relative mx-auto block h-auto max-h-[80vh] w-auto max-w-full" />
+      </div>
+      <div className="grid grid-cols-3 gap-2 px-4 py-3 sm:max-w-lg">
         <InfoBadge label="Sport" value={event.category.label} />
         <InfoBadge label="Date" value={dateParts.day} />
         <InfoBadge label="Time" value={dateParts.time} />
