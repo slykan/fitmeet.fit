@@ -117,6 +117,23 @@ function RoutePoster({ gpx, event }: { gpx: GpxResult; event: SharedEvent }) {
   )
 }
 
+function ImageEventCover({ event, src }: { event: SharedEvent; src: string }) {
+  const dateParts = formatEventDateParts(event.schedule.start_at, event.schedule.timezone)
+
+  return (
+    <div className="relative h-[260px] sm:h-[360px] overflow-hidden" style={{ background: '#07110d' }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- slika s API domene, static export */}
+      <img src={src} alt={event.title} className="absolute inset-0 h-full w-full object-cover" />
+      <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(7,17,13,0) 45%, rgba(7,16,25,0.85) 100%)' }} />
+      <div className="absolute inset-x-4 bottom-4 grid grid-cols-3 gap-2 sm:max-w-lg">
+        <InfoBadge label="Sport" value={event.category.label} />
+        <InfoBadge label="Date" value={dateParts.day} />
+        <InfoBadge label="Time" value={dateParts.time} />
+      </div>
+    </div>
+  )
+}
+
 function StaticEventCover({ event }: { event: SharedEvent }) {
   const dateParts = formatEventDateParts(event.schedule.start_at, event.schedule.timezone)
 
@@ -326,7 +343,10 @@ function ShareEventContent({
           {event && (
             <>
               <section className="rounded-2xl border overflow-hidden" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
-                {route ? <RoutePoster gpx={route} event={event} /> : <StaticEventCover event={event} />}
+                {event.image_url
+                  ? <ImageEventCover event={event} src={event.image_url} />
+                  : route ? <RoutePoster gpx={route} event={event} /> : <StaticEventCover event={event} />}
+                {event.image_url && route && <RoutePoster gpx={route} event={event} />}
                 <div className="p-6 space-y-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs px-2.5 py-1 rounded-full font-medium border" style={{ borderColor: 'var(--primary)', color: 'var(--primary)', background: 'rgba(57,255,20,0.08)' }}>
