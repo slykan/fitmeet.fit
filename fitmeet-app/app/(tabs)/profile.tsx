@@ -3,7 +3,7 @@ import Constants from 'expo-constants'
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { Linking } from 'react-native'
-import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs'
 
@@ -52,6 +52,7 @@ export default function ProfileScreen() {
   const [saving, setSaving]     = useState<PrefField | null>(null)
   const [prefError, setPrefError] = useState<string | null>(null)
   const [pushSaving, setPushSaving] = useState(false)
+  const [profileRefreshing, setProfileRefreshing] = useState(false)
   // dropdowns on the profile, closed by default
   const [emailOpen, setEmailOpen] = useState(false)
   const [pushOpen, setPushOpen] = useState(false)
@@ -126,7 +127,9 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + 8 }]} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + 8 }]} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={profileRefreshing} tintColor={palette.accent} colors={[palette.accent]}
+          onRefresh={async () => { setProfileRefreshing(true); try { await refreshMe() } catch {} setProfileRefreshing(false) }} />}>
 
         {/* Header */}
         <View style={styles.header}>

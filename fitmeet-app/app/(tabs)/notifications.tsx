@@ -157,6 +157,8 @@ export default function NotificationsScreen() {
   const tabBarHeight = useBottomTabBarHeight()
   const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>()
   const [tab,           setTab]           = useState<FeedTab>('trainings')
+  const [healthKey, setHealthKey] = useState(0)
+  const [healthRefreshing, setHealthRefreshing] = useState(false)
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [loading,       setLoading]       = useState(true)
   const [refreshing,    setRefreshing]    = useState(false)
@@ -273,8 +275,10 @@ export default function NotificationsScreen() {
       {tab === 'activity' && <ActivityFeed />}
       {tab === 'trainings' && <TrainingsFeedTab />}
       {tab === 'health' && (
-        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + 8 }]} showsVerticalScrollIndicator={false}>
-          <HealthPanel />
+        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + 8 }]} showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={healthRefreshing} tintColor={palette.accent} colors={[palette.accent]}
+            onRefresh={() => { setHealthRefreshing(true); setHealthKey(k => k + 1); setTimeout(() => setHealthRefreshing(false), 800) }} />}>
+          <HealthPanel key={healthKey} />
         </ScrollView>
       )}
 

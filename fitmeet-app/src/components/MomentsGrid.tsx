@@ -5,6 +5,7 @@ import {
   ActivityIndicator, Dimensions, FlatList, Image, Modal,
   Pressable, StyleSheet, Text, View,
 } from 'react-native'
+import { ResizeMode, Video } from 'expo-av'
 
 import { api } from '@/src/lib/api'
 import { MomentCoverImage, type MomentCoverPosition } from '@/src/components/MomentCoverImage'
@@ -18,6 +19,7 @@ interface Moment {
   cover?: MomentCoverPosition | null
   category: string | null
   start_at: string
+  video_url?: string | null
 }
 
 const { width } = Dimensions.get('window')
@@ -88,6 +90,9 @@ export const MomentsGrid = forwardRef<MomentsGridHandle>(function MomentsGrid(_p
         renderItem={({ item }) => (
           <Pressable onPress={() => setLightbox(item)} style={styles.cell}>
             <MomentCoverImage uri={item.image_url} cover={item.cover} style={styles.cellImg} />
+            {item.video_url ? (
+              <View style={styles.cellPlay}><Ionicons name="play" size={12} color="#fff" /></View>
+            ) : null}
             {item.category && (
               <View style={styles.cellBadge}>
                 <Text style={styles.cellEmoji}>{CAT_EMOJI[item.category] ?? '📅'}</Text>
@@ -113,7 +118,15 @@ export const MomentsGrid = forwardRef<MomentsGridHandle>(function MomentsGrid(_p
         <Pressable style={styles.lightboxOverlay} onPress={() => setLightbox(null)}>
           {lightbox && (
             <>
-              <Image source={{ uri: lightbox.image_url }} style={styles.lightboxImg} resizeMode="contain" />
+              {lightbox.video_url ? (
+                <Pressable style={styles.lightboxImg} onPress={() => {}}>
+                  <Video source={{ uri: lightbox.video_url }} posterSource={{ uri: lightbox.image_url }} usePoster
+                    style={{ width: '100%', height: '100%' }} resizeMode={ResizeMode.CONTAIN}
+                    shouldPlay isLooping useNativeControls />
+                </Pressable>
+              ) : (
+                <Image source={{ uri: lightbox.image_url }} style={styles.lightboxImg} resizeMode="contain" />
+              )}
               <View style={styles.lightboxInfo}>
                 <Text style={styles.lightboxEmoji}>{CAT_EMOJI[lightbox.category ?? ''] ?? '📅'}</Text>
                 <View style={{ flex: 1 }}>
@@ -163,6 +176,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32, lineHeight: 22,
   },
 
+  cellPlay: {
+    position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11,
+    backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', paddingLeft: 2,
+  },
   lightboxOverlay: {
     flex: 1, backgroundColor: 'rgba(0,0,0,0.92)',
     justifyContent: 'center', alignItems: 'center',

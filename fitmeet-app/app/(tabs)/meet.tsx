@@ -6,7 +6,7 @@ import * as Location from 'expo-location'
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import {
-  ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, Share,
+  ActivityIndicator, Alert, Image, Modal, Pressable, RefreshControl, ScrollView, Share,
   StyleSheet, Text, TextInput, View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -1661,6 +1661,8 @@ export default function MeetScreen() {
   const marketTabRef = useRef<LoadMoreHandle>(null)
   const scrollViewRef = useRef<ScrollView>(null)
   const scrollYRef = useRef(0)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
 
   function handleScroll({ nativeEvent }: { nativeEvent: { contentOffset: { y: number }; layoutMeasurement: { height: number }; contentSize: { height: number } } }) {
     const { contentOffset, layoutMeasurement, contentSize } = nativeEvent
@@ -1710,6 +1712,8 @@ export default function MeetScreen() {
         showsVerticalScrollIndicator={false}
         onScroll={handleScroll}
         scrollEventThrottle={200}
+        refreshControl={<RefreshControl refreshing={refreshing} tintColor={palette.accent} colors={[palette.accent]}
+          onRefresh={() => { setRefreshing(true); setRefreshKey(k => k + 1); setTimeout(() => setRefreshing(false), 900) }} />}
       >
 
         <View style={styles.header}>
@@ -1756,10 +1760,10 @@ export default function MeetScreen() {
           ))}
         </View>
 
-        {tab === 'events' ? <EventsTab ref={eventsTabRef} />
-          : tab === 'routes' ? <RoutesTab ref={routesTabRef} />
-          : tab === 'people' ? <PeopleTab ref={peopleTabRef} />
-          : <MarketTab ref={marketTabRef} seller={params.seller} sellerName={params.sellerName} />}
+        {tab === 'events' ? <EventsTab key={`e${refreshKey}`} ref={eventsTabRef} />
+          : tab === 'routes' ? <RoutesTab key={`r${refreshKey}`} ref={routesTabRef} />
+          : tab === 'people' ? <PeopleTab key={`p${refreshKey}`} ref={peopleTabRef} />
+          : <MarketTab key={`m${refreshKey}`} ref={marketTabRef} seller={params.seller} sellerName={params.sellerName} />}
 
       </ScrollView>
     </SafeAreaView>

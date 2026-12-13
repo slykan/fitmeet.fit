@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useEffect, useState } from 'react'
 import {
-  ActivityIndicator, Image, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View,
+  ActivityIndicator, Image, Modal, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
@@ -107,12 +107,12 @@ export default function RanksScreen() {
   const [loading, setLoading] = useState(true)
   const [showBeer, setShowBeer] = useState(false)
 
-  useEffect(() => {
-    api.get('/leaderboard')
-      .then(r => setData(r.data))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [])
+  const [refreshing, setRefreshing] = useState(false)
+  const loadRanks = () => api.get('/leaderboard')
+    .then(r => setData(r.data))
+    .catch(() => {})
+    .finally(() => setLoading(false))
+  useEffect(() => { loadRanks() }, [])
 
   function handleShare() {
     Share.share({
@@ -135,7 +135,8 @@ export default function RanksScreen() {
       {loading ? (
         <ActivityIndicator color={palette.accent} style={{ marginTop: 40 }} />
       ) : (
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await loadRanks(); setRefreshing(false) }} tintColor={palette.accent} colors={[palette.accent]} />}>
           {SECTIONS.map(s => (
             <Section
               key={s.key}

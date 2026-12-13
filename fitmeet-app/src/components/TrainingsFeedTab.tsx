@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { router } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import {
-  ActivityIndicator, Alert, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View,
+  ActivityIndicator, Alert, FlatList, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View,
 } from 'react-native'
 
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -175,6 +175,7 @@ export function TrainingsFeedTab() {
   const [showFilter, setShowFilter] = useState(false)
   const [deletingId, setDeletingId] = useState<number | null>(null)
 
+  const [refreshing, setRefreshing] = useState(false)
   const activeFilterCount = (category ? 1 : 0) + (month ? 1 : 0) + (year ? 1 : 0)
 
   const load = useCallback(async (pageNum = 1) => {
@@ -333,6 +334,7 @@ export function TrainingsFeedTab() {
       keyExtractor={t => String(t.id)}
       contentContainerStyle={styles.list}
       ListHeaderComponent={header}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(1); setRefreshing(false) }} tintColor={palette.accent} colors={[palette.accent]} />}
       onEndReachedThreshold={0.5}
       onEndReached={() => { if (hasMore && !loadingMore && !loading) load(page + 1) }}
       ListFooterComponent={loadingMore ? (

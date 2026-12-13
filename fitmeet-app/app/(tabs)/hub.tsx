@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs'
 
@@ -169,6 +169,7 @@ export default function HubScreen() {
   }, [fetchEvents]))
 
   const listRef = useRef<FlatList<EventItem>>(null)
+  const [refreshing, setRefreshing] = useState(false)
   const scrollYRef = useRef(0)
 
   useFocusEffect(useCallback(() => {
@@ -604,6 +605,7 @@ export default function HubScreen() {
         keyExtractor={(ev) => String(ev.id)}
         renderItem={renderEvent}
         scrollEnabled={!mapTouching}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); setWeatherRefreshTick(t => t + 1); await fetchEvents(); setRefreshing(false) }} tintColor={palette.accent} colors={[palette.accent]} />}
         onScroll={(e) => { scrollYRef.current = e.nativeEvent.contentOffset.y }}
         scrollEventThrottle={200}
         contentContainerStyle={[styles.listContent, { paddingBottom: tabBarHeight + 8 }]}

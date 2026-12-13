@@ -9,6 +9,7 @@ import {
   type StyleProp, type ViewStyle,
 } from 'react-native'
 import { WebView } from 'react-native-webview'
+import { ResizeMode, Video } from 'expo-av'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import * as FileSystem from 'expo-file-system/legacy'
@@ -113,6 +114,7 @@ interface EventDetail {
   image_url: string | null
   moment_image_url: string | null
   moment_cover: MomentCoverPosition | null
+  moment_video?: { status: 'processing' | 'ready' | 'failed'; url: string | null; poster_url: string | null; duration: number | null } | null
   youtube_url: string | null
   link_url: string | null
   organizer: Participant | null
@@ -533,6 +535,7 @@ export default function EventDetailScreen() {
   const [mapEnabled, setMapEnabled] = useState(false)
   const [replayMapEnabled, setReplayMapEnabled] = useState(false)
   const [momentUploading, setMomentUploading] = useState(false)
+  const [videoProgress, setVideoProgress] = useState<number | null>(null)
 
   const loadEvent = useCallback(() => {
     if (!id) return
@@ -624,6 +627,78 @@ export default function EventDetailScreen() {
       setMomentUploading(false)
     }
   }
+
+  async function pickAndUploadMomentVideo() {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync()
+    if (!perm.granted) {
+      Alert.alert('Permission needed', 'Allow photo library access to upload a video.')
+      return
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['videos'],
+      videoMaxDuration: 60,
+      allowsEditing: Platform.OS === 'ios', // iOS nudi rezanje na 60 s
+      videoQuality: ImagePicker.UIImagePickerControllerQualityType.High,
+    })
+    if (result.canceled || !result.assets[0]) return
+    const v = result.assets[0]
+    if (v.fileSize && v.fileSize > 250 * 1024 * 1024) {
+      Alert.alert('Video too large', 'Pick a video up to 250 MB.')
+      return
+    }
+    const go = async () => {
+      const form = new FormData()
+      form.append('video', { uri: v.uri, name: v.fileName ?? 'moment.mp4', type: v.mimeType ?? 'video/mp4' } as never)
+      setVideoProgress(0)
+      try {
+        const { data } = await api.post(`/events/${id}/moment-video`, form, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          timeout: 10 * 60 * 1000,
+          onUploadProgress: p => setVideoProgress(p.total ? Math.round((p.loaded / p.total) * 100) : 0),
+        })
+        setEvent(prev => prev ? { ...prev, moment_video: data.moment_video } : prev)
+      } catch (e: unknown) {
+        const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+        Alert.alert('Error', msg ?? 'Could not upload the video.')
+      } finally {
+        setVideoProgress(null)
+      }
+    }
+    if (v.duration && v.duration > 61000) {
+      Alert.alert('Longer than 60 s', 'Only the first 60 seconds will be kept.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Upload', onPress: go },
+      ])
+    } else {
+      go()
+    }
+  }
+
+  function deleteMomentVideo() {
+    Alert.alert('Delete video?', 'The moment video will be removed.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: async () => {
+        try {
+          await api.delete(`/events/${id}/moment-video`)
+          setEvent(prev => prev ? { ...prev, moment_video: null } : prev)
+        } catch { Alert.alert('Error', 'Could not delete the video.') }
+      } },
+    ])
+  }
+
+  // dok server obrađuje video, osvježavaj samo status
+  const videoStatus = event?.moment_video?.status
+  useEffect(() => {
+    if (videoStatus !== 'processing' || !id) return
+    const t = setInterval(async () => {
+      try {
+        const { data } = await api.get(`/events/${id}`)
+        const mv = data.data?.moment_video ?? null
+        if (mv?.status !== 'processing') setEvent(prev => prev ? { ...prev, moment_video: mv } : prev)
+      } catch {}
+    }, 5000)
+    return () => clearInterval(t)
+  }, [videoStatus, id])
 
   useEffect(() => {
     setYoutubeOpen(false)
@@ -1437,6 +1512,73 @@ export default function EventDetailScreen() {
             )
           }
           return null
+        })()}
+
+        {/* Moment video (do 60 s) */}
+        {(() => {
+          const endedAt = new Date(event.schedule.start_at).getTime() + (event.schedule.duration_minutes ?? 60) * 60000
+          const canEdit = isOrg && ended && (Date.now() - endedAt) < 48 * 3600000
+          const mv = event.moment_video
+          if (!mv && !canEdit) return null
+          if (videoProgress !== null) {
+            return (
+              <View style={styles.momentSection}>
+                <Text style={styles.momentLabel}>🎬 Moment video</Text>
+                <View style={styles.videoBox}>
+                  <Text style={styles.videoBoxText}>Uploading video… {videoProgress}%</Text>
+                  <View style={styles.videoBar}><View style={[styles.videoBarFill, { width: `${videoProgress}%` }]} /></View>
+                </View>
+              </View>
+            )
+          }
+          if (mv?.status === 'ready' && mv.url) {
+            return (
+              <View style={styles.momentSection}>
+                <Text style={styles.momentLabel}>🎬 Moment video</Text>
+                <Video source={{ uri: mv.url }} posterSource={mv.poster_url ? { uri: mv.poster_url } : undefined} usePoster
+                  style={styles.momentVideo} resizeMode={ResizeMode.CONTAIN} useNativeControls />
+                {canEdit && (
+                  <View style={{ flexDirection: 'row', gap: 8, alignSelf: 'flex-end' }}>
+                    <Pressable style={styles.momentReplaceBtn} onPress={pickAndUploadMomentVideo}>
+                      <Ionicons name="videocam-outline" size={14} color={palette.textDim} />
+                      <Text style={styles.momentReplaceText}>Replace</Text>
+                    </Pressable>
+                    <Pressable style={styles.momentReplaceBtn} onPress={deleteMomentVideo}>
+                      <Ionicons name="trash-outline" size={14} color={palette.textDim} />
+                    </Pressable>
+                  </View>
+                )}
+              </View>
+            )
+          }
+          if (mv?.status === 'processing') {
+            return (
+              <View style={styles.momentSection}>
+                <Text style={styles.momentLabel}>🎬 Moment video</Text>
+                <View style={[styles.videoBox, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                  <ActivityIndicator size="small" color={palette.accent} />
+                  <Text style={styles.videoBoxText}>Processing video… usually under a minute.</Text>
+                </View>
+              </View>
+            )
+          }
+          if (mv?.status === 'failed') {
+            return (
+              <View style={styles.momentSection}>
+                <Text style={styles.momentLabel}>🎬 Moment video</Text>
+                <View style={styles.videoBox}>
+                  <Text style={styles.videoBoxText}>The video could not be processed. Try another one (up to 60 s).</Text>
+                  {canEdit && <Pressable onPress={pickAndUploadMomentVideo}><Text style={styles.momentUploadText}>Upload again</Text></Pressable>}
+                </View>
+              </View>
+            )
+          }
+          return (
+            <Pressable style={styles.momentUploadBtn} onPress={pickAndUploadMomentVideo}>
+              <Ionicons name="videocam-outline" size={20} color={palette.accent} />
+              <Text style={styles.momentUploadText}>Add short video (max 60 s)</Text>
+            </Pressable>
+          )
         })()}
 
         {/* Header */}
@@ -2301,6 +2443,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(108,255,47,0.05)',
   },
   momentUploadText: { color: palette.accent, fontSize: 14, fontWeight: '700' },
+  momentVideo: { width: '100%', height: 420, borderRadius: 14, backgroundColor: '#000' },
+  videoBox: { borderWidth: 1, borderColor: palette.line, borderRadius: 14, padding: 14, gap: 8 },
+  videoBoxText: { color: palette.text, fontSize: 13 },
+  videoBar: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
+  videoBarFill: { height: '100%', backgroundColor: palette.accent },
   coverPickerModal: {
     marginHorizontal: spacing.md,
     borderRadius: 24,
