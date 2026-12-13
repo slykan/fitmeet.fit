@@ -439,3 +439,14 @@ Artisan::command('health:close-day {--date=}', function () {
     $this->info("health_days {$day->toDateString()}: {$n} users");
 })->purpose('Recalculate and freeze yesterday\'s Health energy snapshot');
 Schedule::command('health:close-day')->dailyAt('03:00')->timezone(config('app.event_timezone', 'Europe/Zagreb'));
+
+// Moment video koji je zapeo u "processing" (npr. obrada nakon odgovora nije prošla): ponovi jednom preko queuea.
+Schedule::call(function () {
+    Event::where('moment_video_status', 'processing')
+        ->whereNotNull('moment_video_raw_path')
+        ->where('updated_at', '<', now()->subMinutes(10))
+        ->each(function (Event $e) {
+            $e->touch();
+            \App\Jobs\TranscodeMomentVideo::dispatch($e->id);
+        });
+})->everyTenMinutes()->name('moment-video-retry')->withoutOverlapping();

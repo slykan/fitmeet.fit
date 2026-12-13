@@ -222,6 +222,8 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnsureNotBanned::class])
     Route::get('events/{event}/track-history/{participant}', [EventController::class, 'trackHistory']);
     Route::post('events/{event}/applause', [EventController::class, 'applause']);
     Route::post('events/{event}/moment', [EventController::class, 'storeMoment']);
+    Route::post('events/{event}/moment-video', [EventController::class, 'storeMomentVideo']);
+    Route::delete('events/{event}/moment-video', [EventController::class, 'destroyMomentVideo']);
     Route::apiResource('events', EventController::class);
 
     Route::get('me/routes', [ActivityRouteController::class, 'my']);

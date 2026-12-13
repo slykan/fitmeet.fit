@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { X, ArrowRight, Flag } from 'lucide-react'
+import { X, ArrowRight, Flag, Play } from 'lucide-react'
 import api from '@/lib/api'
 import { reportContent } from '@/lib/moderation'
 
@@ -14,6 +14,7 @@ interface Moment {
   cover?: { x: number; y: number } | null
   category: string | null
   start_at: string
+  video_url?: string | null
 }
 
 const CAT_EMOJI: Record<string, string> = {
@@ -30,6 +31,7 @@ export function MomentsGrid() {
   const [hasMore, setHasMore] = useState(false)
   const [page, setPage] = useState(1)
   const [lightbox, setLightbox] = useState<Moment | null>(null)
+  const [showVideo, setShowVideo] = useState(true)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
 
   const load = useCallback(async (p: number) => {
@@ -71,7 +73,7 @@ export function MomentsGrid() {
             {moments.map(m => (
               <button
                 key={m.id}
-                onClick={() => setLightbox(m)}
+                onClick={() => { setShowVideo(true); setLightbox(m) }}
                 className="relative aspect-square rounded-xl overflow-hidden group"
                 style={{ background: 'var(--surface)' }}
               >
@@ -85,6 +87,11 @@ export function MomentsGrid() {
                     objectPosition: `${(m.cover?.x ?? 0.5) * 100}% ${(m.cover?.y ?? 0.5) * 100}%`,
                   }}
                 />
+                {m.video_url && (
+                  <span className="absolute top-1.5 right-1.5 flex items-center justify-center w-6 h-6 rounded-full" style={{ background: 'rgba(0,0,0,0.6)' }}>
+                    <Play size={12} fill="#fff" className="text-white ml-0.5" />
+                  </span>
+                )}
                 {m.category && (
                   <span className="absolute bottom-1.5 left-1.5 text-xs px-1.5 py-0.5 rounded-md" style={{ background: 'rgba(0,0,0,0.6)' }}>
                     {CAT_EMOJI[m.category] ?? '📅'}
@@ -126,14 +133,30 @@ export function MomentsGrid() {
             style={{ height: '70vh' }}
             onClick={e => e.stopPropagation()}
           >
-            <Image
-              src={lightbox.image_url}
-              alt={lightbox.title}
-              fill
-              sizes="100vw"
-              className="object-contain"
-            />
+            {lightbox.video_url && showVideo ? (
+              <video key={lightbox.video_url} src={lightbox.video_url} poster={lightbox.image_url} controls autoPlay playsInline
+                className="absolute inset-0 w-full h-full object-contain" />
+            ) : (
+              <Image
+                src={lightbox.image_url}
+                alt={lightbox.title}
+                fill
+                sizes="100vw"
+                className="object-contain"
+              />
+            )}
           </div>
+          {lightbox.video_url && (
+            <div className="flex gap-2 mt-3" onClick={e => e.stopPropagation()}>
+              {(['video', 'photo'] as const).map(k => (
+                <button key={k} onClick={() => setShowVideo(k === 'video')}
+                  className="px-3 py-1 rounded-full text-xs font-bold"
+                  style={(k === 'video') === showVideo ? { background: 'var(--primary)', color: '#000' } : { background: 'rgba(255,255,255,0.1)', color: '#fff' }}>
+                  {k === 'video' ? '▶ Video' : 'Photo'}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div
             className="flex items-center gap-3 px-4 py-3 rounded-2xl mt-4 mx-4 w-full max-w-2xl"

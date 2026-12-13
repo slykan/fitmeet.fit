@@ -27,7 +27,7 @@ export default function MomentsPage() {
             <h1 className="text-2xl font-black">Moments</h1>
             <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>Real events, real people</p>
             <p className="text-xs mt-1" style={{ color: 'var(--text-muted)', opacity: 0.6 }}>
-              Event organizers can add one photo after each event ends.
+              Event organizers can add one photo and one short video (up to 60 s) after each event ends.
             </p>
           </div>
           <div className="flex gap-2">

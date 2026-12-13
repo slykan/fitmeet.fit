@@ -100,6 +100,7 @@ interface Event {
   is_in_progress: boolean
   moment_image_url: string | null
   moment_cover: { x: number; y: number } | null
+  moment_video?: { status: 'processing' | 'ready' | 'failed'; url: string | null; poster_url: string | null; duration: number | null } | null
   youtube_url: string | null
   link_url: string | null
   organizer: { id: number; name: string; avatar: string | null }
@@ -379,6 +380,8 @@ function EventContent() {
   const [weatherRefreshTick, setWeatherRefreshTick] = useState(0)
   const [momentUploading, setMomentUploading] = useState(false)
   const momentInputRef = useRef<HTMLInputElement>(null)
+  const videoInputRef = useRef<HTMLInputElement>(null)
+  const [videoProgress, setVideoProgress] = useState<number | null>(null)
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 767px)')
@@ -785,6 +788,57 @@ function EventContent() {
     }
   }
 
+  async function uploadMomentVideo(file: File) {
+    if (!event) return
+    if (videoInputRef.current) videoInputRef.current.value = ''
+    if (file.size > 250 * 1024 * 1024) { alert('Video is too large (max 250 MB).'); return }
+    const dur = await new Promise<number>(res => {
+      const v = document.createElement('video')
+      v.preload = 'metadata'
+      v.onloadedmetadata = () => { res(v.duration || 0); URL.revokeObjectURL(v.src) }
+      v.onerror = () => res(0)
+      v.src = URL.createObjectURL(file)
+    })
+    if (dur > 61 && !confirm('The video is longer than 60 seconds. Only the first 60 seconds will be kept. Continue?')) return
+    const form = new FormData()
+    form.append('video', file)
+    setVideoProgress(0)
+    try {
+      const { data } = await api.post(`/events/${event.id}/moment-video`, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: p => setVideoProgress(p.total ? Math.round((p.loaded / p.total) * 100) : 0),
+      })
+      setEvent(cur => cur ? { ...cur, moment_video: data.moment_video } : cur)
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Upload failed.'
+      alert(msg)
+    } finally {
+      setVideoProgress(null)
+    }
+  }
+
+  async function deleteMomentVideo() {
+    if (!event || !confirm('Delete the moment video?')) return
+    try {
+      await api.delete(`/events/${event.id}/moment-video`)
+      setEvent(cur => cur ? { ...cur, moment_video: null } : cur)
+    } catch { alert('Could not delete the video.') }
+  }
+
+  // dok server obrađuje video, osvježavaj status
+  const videoStatus = event?.moment_video?.status
+  useEffect(() => {
+    if (videoStatus !== 'processing' || !event) return
+    const t = setInterval(async () => {
+      try {
+        const { data } = await api.get(`/events/${event.id}`)
+        const mv = (data.data as Event).moment_video
+        if (mv?.status !== 'processing') setEvent(cur => cur ? { ...cur, moment_video: mv ?? null } : cur)
+      } catch {}
+    }, 5000)
+    return () => clearInterval(t)
+  }, [videoStatus, event?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const cancelled = event?.status === 'cancelled'
   const checkInAvailable = event ? canCheckInNow(event) : false
   const checkedInCount = event
@@ -937,6 +991,67 @@ function EventContent() {
                 )
               }
               return null
+            })()}
+
+            {/* Moment video (do 60 s) */}
+            {(() => {
+              const endedAt = new Date(event.schedule.start_at).getTime() + (event.schedule.duration_minutes ?? 60) * 60000
+              const withinWindow = endedAt < Date.now() && (Date.now() - endedAt) < 48 * 3600000
+              const canEdit = event.is_organizer && withinWindow
+              const mv = event.moment_video
+              if (!mv && !canEdit) return null
+              const input = (
+                <input ref={videoInputRef} type="file" accept="video/*" className="hidden"
+                  onChange={e => { const f = e.target.files?.[0]; if (f) uploadMomentVideo(f) }} />
+              )
+              const uploading = videoProgress !== null
+              return (
+                <div className="mb-5">
+                  <p className="text-xs font-bold uppercase mb-2" style={{ color: 'var(--text-muted)' }}>🎬 Moment video</p>
+                  {input}
+                  {uploading ? (
+                    <div className="rounded-2xl p-4 text-sm" style={{ border: '1px solid var(--border)' }}>
+                      <p className="font-semibold mb-2">Uploading video… {videoProgress}%</p>
+                      <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.1)' }}>
+                        <div className="h-full rounded-full" style={{ width: `${videoProgress}%`, background: 'var(--primary)', transition: 'width .3s' }} />
+                      </div>
+                    </div>
+                  ) : mv?.status === 'ready' && mv.url ? (
+                    <div className="relative overflow-hidden rounded-2xl bg-black" style={{ border: '1px solid var(--border)' }}>
+                      <video src={mv.url} poster={mv.poster_url ?? undefined} controls playsInline preload="metadata"
+                        className="w-full mx-auto block" style={{ maxHeight: '70vh' }} />
+                      {canEdit && (
+                        <div className="absolute top-2 right-2 flex gap-2">
+                          <button onClick={() => videoInputRef.current?.click()} className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-semibold" style={{ background: 'rgba(0,0,0,0.7)', color: '#fff' }}>
+                            <Camera size={12} /> Replace
+                          </button>
+                          <button onClick={deleteMomentVideo} className="text-xs px-3 py-1.5 rounded-lg font-semibold" style={{ background: 'rgba(0,0,0,0.7)', color: '#fff' }}>
+                            <X size={12} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ) : mv?.status === 'processing' ? (
+                    <div className="flex items-center gap-3 rounded-2xl p-4 text-sm" style={{ border: '1px solid var(--border)' }}>
+                      <div className="w-5 h-5 rounded-full border-2 animate-spin" style={{ borderColor: 'var(--primary)', borderTopColor: 'transparent' }} />
+                      <span>Processing video… this usually takes under a minute.</span>
+                    </div>
+                  ) : mv?.status === 'failed' ? (
+                    <div className="rounded-2xl p-4 text-sm" style={{ border: '1px solid var(--border)' }}>
+                      <p className="mb-2">The video could not be processed. Try another file (mp4 or mov, up to 60 s).</p>
+                      {canEdit && <button onClick={() => videoInputRef.current?.click()} className="font-bold" style={{ color: 'var(--primary)' }}>Upload again</button>}
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => videoInputRef.current?.click()}
+                      className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-sm font-bold transition-opacity hover:opacity-80"
+                      style={{ border: '1.5px dashed rgba(57,255,20,0.35)', background: 'rgba(57,255,20,0.04)', color: 'var(--primary)' }}
+                    >
+                      <Play size={16} /> Add short video (max 60 s)
+                    </button>
+                  )}
+                </div>
+              )
             })()}
 
             {event.description && (

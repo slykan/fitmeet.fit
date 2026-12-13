@@ -30,6 +30,12 @@ class EventResource extends JsonResource
                 'x' => $this->moment_cover_x ?? 0.5,
                 'y' => $this->moment_cover_y ?? 0.5,
             ] : null,
+            'moment_video' => $this->moment_video_status ? [
+                'status'     => $this->moment_video_status,
+                'url'        => $this->moment_video_path ? url('/storage/' . $this->moment_video_path) : null,
+                'poster_url' => $this->moment_video_poster_path ? url('/storage/' . $this->moment_video_poster_path) : null,
+                'duration'   => $this->moment_video_duration !== null ? (float) $this->moment_video_duration : null,
+            ] : null,
             'category'    => $this->category ? [
                 'value' => $this->category->value,
                 'label' => $this->category->label(),

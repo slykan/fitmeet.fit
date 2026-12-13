@@ -11,6 +11,7 @@ use App\Http\Requests\UpdateEventRequest;
 use App\Http\Resources\EventResource;
 use App\Jobs\SendEventRescheduledNotifications;
 use App\Jobs\SendNewEventNotifications;
+use App\Jobs\TranscodeMomentVideo;
 use App\Models\Activity;
 use App\Models\ActivityRoute;
 use App\Models\Event;
@@ -494,6 +495,60 @@ HTML;
                 'y' => $event->moment_cover_y ?? 0.5,
             ],
         ]);
+    }
+
+    // POST /api/events/{event}/moment-video — jedan kratki video (do 60 s) uz Moment, samo organizator, do 48 h nakon eventa
+    public function storeMomentVideo(Request $request, Event $event): JsonResponse
+    {
+        if (! $event->isOrganizer($request->user())) {
+            return response()->json(['message' => 'Only the organizer can add a moment video.'], 403);
+        }
+        if ($event->start_at->isFuture()) {
+            return response()->json(['message' => 'Event has not ended yet.'], 422);
+        }
+        $endedAt = $event->start_at->copy()->addMinutes($event->duration_minutes ?? 60);
+        if ($endedAt->diffInHours(now()) > 48) {
+            return response()->json(['message' => 'Upload window has closed (48 hours after event end).'], 422);
+        }
+        if ($event->moment_video_status === 'processing' && $event->updated_at?->gt(now()->subMinutes(10))) {
+            return response()->json(['message' => 'The previous video is still processing.'], 409);
+        }
+
+        $request->validate([
+            'video' => 'required|file|mimetypes:video/mp4,video/quicktime,video/webm,video/x-m4v,video/3gpp,video/x-matroska|max:256000',
+        ]);
+
+        if ($event->moment_video_raw_path) {
+            Storage::disk('local')->delete($event->moment_video_raw_path);
+        }
+        $raw = $request->file('video')->store('moment-video-raw', 'local');
+        $event->update(['moment_video_raw_path' => $raw, 'moment_video_status' => 'processing']);
+
+        TranscodeMomentVideo::dispatchAfterResponse($event->id);
+
+        return response()->json(['moment_video' => ['status' => 'processing', 'url' => null, 'poster_url' => null, 'duration' => null]], 202);
+    }
+
+    // GET status = GET /api/events/{event} (polje moment_video); DELETE /api/events/{event}/moment-video
+    public function destroyMomentVideo(Request $request, Event $event): JsonResponse
+    {
+        if (! $event->isOrganizer($request->user()) && ! $request->user()->is_admin) {
+            return response()->json(['message' => 'Forbidden.'], 403);
+        }
+        foreach ([$event->moment_video_path, $event->moment_video_poster_path] as $p) {
+            if ($p) {
+                Storage::disk('public')->delete($p);
+            }
+        }
+        if ($event->moment_video_raw_path) {
+            Storage::disk('local')->delete($event->moment_video_raw_path);
+        }
+        $event->update([
+            'moment_video_path' => null, 'moment_video_poster_path' => null, 'moment_video_raw_path' => null,
+            'moment_video_status' => null, 'moment_video_duration' => null,
+        ]);
+
+        return response()->json(['moment_video' => null]);
     }
 
     // DELETE /api/events/{event}
