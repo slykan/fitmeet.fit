@@ -165,6 +165,11 @@ function routeFromNotificationData(data: Record<string, unknown> | undefined) {
     return
   }
 
+  if (type === 'friend_birthday' && data.user_id != null) {
+    navigateWhenReady(`/user/${String(data.user_id)}`)
+    return
+  }
+
   if (type === 'friend_request' || type === 'friend_accepted' || type === 'announcement' || type === 'birthday') {
     navigateWhenReady('/(tabs)/notifications?tab=alerts')
   }

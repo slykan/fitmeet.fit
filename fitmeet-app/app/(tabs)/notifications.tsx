@@ -50,7 +50,7 @@ type Notification =
   | { id: number; type: 'moment_reminder'; event:   EventInfo; created_at: string; unread?: boolean }
   | { id: number; type: 'training_synced'; training: TrainingInfo; created_at: string; unread?: boolean }
   | { id: number; type: 'rider_stopped';   event:   EventInfo; stopped_user: UserInfo; created_at: string; unread?: boolean }
-  | { id: string; type: 'announcement';   title: string; body: string; data?: { url?: string } | null; created_at: string; unread?: boolean }
+  | { id: string; type: 'announcement';   title: string; body: string; data?: { url?: string; type?: string; user_id?: number | string } | null; created_at: string; unread?: boolean }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -499,7 +499,8 @@ export default function NotificationsScreen() {
 
           if (n.type === 'announcement') {
             const url = n.data?.url
-            const isBirthday = n.data?.type === 'birthday'
+            const friendBirthdayId = n.data?.type === 'friend_birthday' && n.data.user_id != null ? String(n.data.user_id) : null
+            const isBirthday = n.data?.type === 'birthday' || !!friendBirthdayId
             return (
               <View key={`ann-${n.id}`} style={[styles.card, n.unread ? (isBirthday ? styles.cardBirthday : styles.cardUnread) : styles.cardRead]}>
                 <View style={styles.cardRow}>
@@ -517,6 +518,12 @@ export default function NotificationsScreen() {
                     <Text style={styles.cardTime}>{timeAgo(n.created_at)}</Text>
                   </View>
                 </View>
+                {friendBirthdayId ? (
+                  <Pressable style={styles.linkBtn} onPress={() => router.push(`/user/${friendBirthdayId}` as never)}>
+                    <Text style={styles.linkBtnLabel}>Send wishes 🎉</Text>
+                    <Ionicons name="chevron-forward" size={14} color="#041109" />
+                  </Pressable>
+                ) : null}
                 {url ? (
                   <Pressable style={styles.linkBtn} onPress={() => Linking.openURL(url)}>
                     <Text style={styles.linkBtnLabel}>Check it out</Text>

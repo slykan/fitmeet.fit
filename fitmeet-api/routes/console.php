@@ -211,7 +211,6 @@ Artisan::command('birthday:send', function () {
         ->whereDay('birth_date', $todayDay)
         ->where(fn ($q) => $q->whereNull('birthday_notified_date')
             ->orWhereDate('birthday_notified_date', '<', $todayDate))
-        ->whereHas('pushTokens')
         ->get();
 
     $sent = 0;
@@ -236,6 +235,31 @@ Artisan::command('birthday:send', function () {
             'data'           => ['type' => 'birthday'],
             'target_user_id' => $user->id,
         ]);
+
+        // Friends (accepted requests either way) get a heads-up with a link to the profile.
+        $friendIds = \App\Models\FriendRequest::where('status', 'accepted')
+            ->where(fn ($q) => $q->where('sender_id', $user->id)->orWhere('receiver_id', $user->id))
+            ->get(['sender_id', 'receiver_id'])
+            ->map(fn ($r) => $r->sender_id === $user->id ? $r->receiver_id : $r->sender_id)
+            ->unique()->values()->all();
+
+        if ($friendIds) {
+            $title = "🎂 Today is {$user->name}'s birthday";
+            $body  = 'Send a message and make their day. 🎉';
+            $data  = ['type' => 'friend_birthday', 'user_id' => $user->id];
+
+            \App\Jobs\SendPushNotification::dispatch($friendIds, $title, $body, $data);
+
+            foreach ($friendIds as $friendId) {
+                \App\Models\Announcement::create([
+                    'sent_by'        => null,
+                    'title'          => $title,
+                    'body'           => $body,
+                    'data'           => $data,
+                    'target_user_id' => $friendId,
+                ]);
+            }
+        }
 
         $user->update(['birthday_notified_date' => $todayDate]);
         $sent++;
