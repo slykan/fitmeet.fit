@@ -97,6 +97,11 @@
               "scheme": "https",
               "host": "fitmeet.fit",
               "pathPrefix": "/reset-password"
+            },
+            {
+              "scheme": "https",
+              "host": "fitmeet.fit",
+              "pathPrefix": "/moments"
             }
           ],
           "category": [

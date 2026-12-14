@@ -395,7 +395,7 @@ export default function MomentsSlideshowScreen() {
     try {
       await Audio.setAudioModeAsync({ playsInSilentModeIOS: true })
       const { sound } = await Audio.Sound.createAsync(
-        { uri: 'https://fitmeet.fit/background-slideshow.mp3' },
+        { uri: 'https://fitmeet.fit/background-slideshow.mp3?v=20261214' },
         { shouldPlay: true, isLooping: true },
       )
       soundRef.current = sound

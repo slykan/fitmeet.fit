@@ -75,6 +75,12 @@ function appPathFromUrl(url: string | null, hasToken: boolean) {
       return `/event/${encodeURIComponent(id)}${query ? `?${query}` : ''}`
     }
 
+    if (host === 'fitmeet.fit') {
+      const path = parsed.pathname.replace(/\/+$/, '')
+      if (path === '/moments/slideshow') return '/moments-slideshow'
+      if (path === '/moments') return '/moments'
+    }
+
     if (parsed.protocol === 'fitmeet:' && parsed.hostname === 'event') {
       const id = parsed.pathname.split('/').filter(Boolean)[0]
       const checkIn = parsed.searchParams.get('checkin') === '1'
