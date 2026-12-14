@@ -32,7 +32,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     description: desc || `${l.category.label} ${l.type === 'buy' ? 'wanted' : 'for sale'}${place(l) ? ' in ' + place(l) : ''}.`,
     alternates: { canonical: `https://fitmeet.fit/market/item/${l.id}/` },
     openGraph: { title: l.title, description: desc, images: l.images[0] ? [l.images[0]] : undefined },
-    robots: l.status === 'sold' ? { index: false, follow: true } : undefined,
+    // Listings are user content (some imported from other marketplaces): keep them out of the index for AdSense.
+    robots: { index: false, follow: true },
   }
 }
 
