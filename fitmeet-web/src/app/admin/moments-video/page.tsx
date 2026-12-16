@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Check, Download, Film, Loader2, Play, Shuffle, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Download, Film, Loader2, Play, Shuffle, Trash2, Type } from 'lucide-react'
 import { Navbar } from '@/components/navbar'
 import api from '@/lib/api'
 import { useAuthStore } from '@/store/auth'
@@ -56,6 +56,7 @@ export default function MomentsVideoPage() {
   const [selected, setSelected] = useState<number[]>([])
   const [format, setFormat] = useState<'9x16' | '16x9'>('9x16')
   const [shuffle, setShuffle] = useState(true)
+  const [titles, setTitles] = useState(false)
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
@@ -98,7 +99,7 @@ export default function MomentsVideoPage() {
     setCreating(true)
     setError('')
     try {
-      await api.post('/admin/moment-videos', { event_ids: selected, format, shuffle })
+      await api.post('/admin/moment-videos', { event_ids: selected, format, shuffle, titles })
       await loadRenders()
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (e: unknown) {
@@ -224,6 +225,10 @@ export default function MomentsVideoPage() {
             <label className="flex items-center gap-2 text-sm cursor-pointer">
               <input type="checkbox" checked={shuffle} onChange={e => setShuffle(e.target.checked)} />
               <Shuffle size={14} /> Shuffle
+            </label>
+            <label className="flex items-center gap-2 text-sm cursor-pointer" title="Event title and date at the bottom of each slide">
+              <input type="checkbox" checked={titles} onChange={e => setTitles(e.target.checked)} />
+              <Type size={14} /> Titles
             </label>
             <div className="flex gap-2 flex-wrap">
               <button onClick={() => setSelected(moments.map(m => m.id))} className="px-3 py-2 rounded-xl text-xs font-semibold"

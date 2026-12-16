@@ -507,8 +507,9 @@ Artisan::command('moments:video-red', function () {
             'dur'   => $e->moment_video_duration !== null ? (float) $e->moment_video_duration : null,
             'cx'    => $e->moment_cover_x ?? 0.5,
             'cy'    => $e->moment_cover_y ?? 0.5,
-            'title' => (string) $e->title,
-            'date'  => $e->start_at?->format('M j, Y'),
+            // naslovi su opcija: u videu su slike iz više evenata
+            'title' => $video->titles ? (string) $e->title : '',
+            'date'  => $video->titles ? $e->start_at?->format('M j, Y') : null,
         ];
     }
     if ($video->shuffle) {

@@ -55,6 +55,7 @@ class AdminMomentVideoController extends Controller
             'event_ids.*' => ['integer', 'distinct'],
             'format'      => ['required', 'in:9x16,16x9'],
             'shuffle'     => ['boolean'],
+            'titles'      => ['boolean'],
         ]);
 
         if (MomentVideo::whereIn('status', ['queued', 'rendering'])->count() >= 3) {
@@ -66,6 +67,7 @@ class AdminMomentVideoController extends Controller
             'format'    => $data['format'],
             'event_ids' => array_values($data['event_ids']),
             'shuffle'   => $data['shuffle'] ?? true,
+            'titles'    => $data['titles'] ?? false,
             'status'    => 'queued',
             'key'       => Str::random(32),
         ]);

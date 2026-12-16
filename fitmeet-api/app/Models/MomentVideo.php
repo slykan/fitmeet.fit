@@ -9,11 +9,12 @@ use Illuminate\Database\Eloquent\Model;
  */
 class MomentVideo extends Model
 {
-    protected $fillable = ['user_id', 'format', 'event_ids', 'shuffle', 'status', 'progress', 'path', 'key', 'duration', 'size', 'error'];
+    protected $fillable = ['user_id', 'format', 'event_ids', 'shuffle', 'titles', 'status', 'progress', 'path', 'key', 'duration', 'size', 'error'];
 
     protected $casts = [
         'event_ids' => 'array',
         'shuffle'   => 'boolean',
+        'titles'    => 'boolean',
         'duration'  => 'float',
     ];
 

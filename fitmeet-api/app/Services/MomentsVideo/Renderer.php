@@ -439,17 +439,18 @@ class Renderer
 
     // ───────────────────────────────────────────── pomoćne
 
-    /** Klip scene: doda naslov eventa (s gradijentom) i spremi. */
+    /** Klip scene: doda naslov eventa (s gradijentom) ako ga ima i spremi. */
     private function klip(array $in, string $f, array $m, float $D, string $file): float
     {
         $W = $this->W;
         $H = $this->H;
-        $gi = intdiv(count(array_filter($in, fn ($a) => $a === '-i')), 1);
-        array_push($in, '-loop', '1', '-framerate', (string) self::FPS, '-t', $this->n($D), '-i', $this->gradient);
-        $f .= ";[v]fps=" . self::FPS . ",format=yuv420p,setsar=1[vv];[vv][$gi:v]overlay=0:H-h:shortest=1";
-
         $naslov = $this->cistiTekst($m['title'] ?? '');
+        $f .= ";[v]fps=" . self::FPS . ",format=yuv420p,setsar=1";
         if ($naslov !== '') {
+            // tamni gradijent na dnu samo kad ima naslova
+            $gi = count(array_filter($in, fn ($a) => $a === '-i'));
+            array_push($in, '-loop', '1', '-framerate', (string) self::FPS, '-t', $this->n($D), '-i', $this->gradient);
+            $f .= "[vv];[vv][$gi:v]overlay=0:H-h:shortest=1";
             $fs = $this->portrait ? 54 : 50;
             $ds = $this->portrait ? 34 : 32;
             $dno = $this->portrait ? 430 : 80;  // uspravno: iznad sučelja Shorts/Reels
