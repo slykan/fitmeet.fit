@@ -248,8 +248,17 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\EnsureNotBanned::class])
         Route::get('countries', [AdminController::class, 'countries']);
         Route::get('reports', [AdminReportController::class, 'index']);
         Route::post('reports/{report}/resolve', [AdminReportController::class, 'resolve']);
+        // video montaža Momentsa (MP4 sa znakom FitMeet)
+        Route::get('moments', [\App\Http\Controllers\Api\AdminMomentVideoController::class, 'moments']);
+        Route::get('moment-videos', [\App\Http\Controllers\Api\AdminMomentVideoController::class, 'index']);
+        Route::post('moment-videos', [\App\Http\Controllers\Api\AdminMomentVideoController::class, 'store']);
+        Route::get('moment-videos/{video}', [\App\Http\Controllers\Api\AdminMomentVideoController::class, 'show']);
+        Route::delete('moment-videos/{video}', [\App\Http\Controllers\Api\AdminMomentVideoController::class, 'destroy']);
     });
 });
+
+// preuzimanje gotovog Moments videa (tajni ključ u linku)
+Route::get('/moment-videos/{video}/download', [\App\Http\Controllers\Api\AdminMomentVideoController::class, 'download'])->middleware('throttle:30,1');
 
 // Puls statistika preko vlastite domene (fitmeet.fit web → api.fitmeet.fit/api/s/…), bez auth i sesije
 Route::get('/s/app.js', [\App\Http\Controllers\Api\PulsProxyController::class, 'skripta']);

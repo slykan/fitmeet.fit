@@ -474,3 +474,71 @@ Schedule::call(function () {
             \App\Jobs\TranscodeMomentVideo::dispatch($e->id);
         });
 })->everyTenMinutes()->name('moment-video-retry')->withoutOverlapping();
+
+// Video montaža Momentsa (admin → /admin/moments-video): uzme najstariji video u redu i renderira ga ffmpegom.
+Artisan::command('moments:video-red', function () {
+    // zapelo (npr. restart servera) → označi kao neuspjelo
+    \App\Models\MomentVideo::where('status', 'rendering')->where('updated_at', '<', now()->subMinutes(45))
+        ->update(['status' => 'failed', 'error' => 'Render je prekinut (više od 45 min bez napretka).']);
+
+    $video = \App\Models\MomentVideo::where('status', 'queued')->oldest()->first();
+    if (! $video) {
+        return;
+    }
+    $video->update(['status' => 'rendering', 'progress' => 1, 'error' => null]);
+
+    $disk = Storage::disk('public');
+    $ids = $video->event_ids ?? [];
+    $events = Event::whereIn('id', $ids)->where('is_private', false)->get()->keyBy('id');
+    $items = [];
+    foreach ($ids as $id) {
+        $e = $events->get($id);
+        if (! $e) {
+            continue;
+        }
+        $slika = $e->moment_image_path ?: $e->moment_video_poster_path;
+        if (! $slika || ! $disk->exists($slika)) {
+            continue;
+        }
+        $vid = $e->moment_video_status === 'ready' && $e->moment_video_path && $disk->exists($e->moment_video_path) ? $disk->path($e->moment_video_path) : null;
+        $items[] = [
+            'img'   => $disk->path($slika),
+            'video' => $vid,
+            'dur'   => $e->moment_video_duration !== null ? (float) $e->moment_video_duration : null,
+            'cx'    => $e->moment_cover_x ?? 0.5,
+            'cy'    => $e->moment_cover_y ?? 0.5,
+            'title' => (string) $e->title,
+            'date'  => $e->start_at?->format('M j, Y'),
+        ];
+    }
+    if ($video->shuffle) {
+        shuffle($items);
+    }
+
+    $tmp = storage_path('app/moments-video-tmp/' . $video->id);
+    $disk->makeDirectory('moments/exports');
+    $rel = 'moments/exports/' . $video->id . '-' . \Illuminate\Support\Str::random(12) . '.mp4';
+    $zadnji = 0;
+    try {
+        if (count($items) < 2) {
+            throw new RuntimeException('Odabrani Momentsi više nisu dostupni.');
+        }
+        $renderer = new \App\Services\MomentsVideo\Renderer(config('services.ffmpeg.bin', '/usr/bin/ffmpeg'));
+        $trajanje = $renderer->render($items, $video->format, $disk->path($rel), $tmp, function (int $p) use ($video, &$zadnji) {
+            if ($p - $zadnji >= 3 || $p === 100) {
+                $zadnji = $p;
+                $video->update(['progress' => $p]);
+            }
+        }, $video->id);
+        $video->update(['status' => 'ready', 'progress' => 100, 'path' => $rel, 'duration' => $trajanje, 'size' => $disk->size($rel)]);
+        $this->info("Video {$video->id}: " . round($trajanje, 1) . ' s');
+    } catch (\Throwable $ex) {
+        $disk->delete($rel);
+        $video->update(['status' => 'failed', 'error' => $ex->getMessage()]);
+        report($ex);
+    } finally {
+        \Illuminate\Support\Facades\File::deleteDirectory($tmp);
+    }
+})->purpose('Renderira sljedeći Moments video iz reda');
+
+Schedule::command('moments:video-red')->everyMinute()->withoutOverlapping(60)->runInBackground();

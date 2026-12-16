@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Megaphone, Send, Clock, Globe, Smartphone, Monitor, ShieldCheck } from 'lucide-react'
+import { Megaphone, Send, Clock, Globe, Smartphone, Monitor, ShieldCheck, Film } from 'lucide-react'
 import { Navbar } from '@/components/navbar'
 import api from '@/lib/api'
 import { useAuthStore } from '@/store/auth'
@@ -122,12 +122,20 @@ export default function AdminPage() {
                 <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Send push notification + in-app alert</p>
               </div>
             </div>
+            <div className="flex gap-2">
+            <Link href="/admin/moments-video"
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-opacity hover:opacity-80"
+              style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+              <Film size={15} style={{ color: 'var(--primary)' }} />
+              Moments video
+            </Link>
             <Link href="/admin/reports"
               className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-opacity hover:opacity-80"
               style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
               <ShieldCheck size={15} style={{ color: 'var(--primary)' }} />
               Reports
             </Link>
+            </div>
           </div>
 
           {/* Compose form */}
