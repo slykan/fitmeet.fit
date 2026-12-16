@@ -54,6 +54,7 @@ export default function MomentsVideoPage() {
   const [moments, setMoments] = useState<Moment[]>([])
   const [renders, setRenders] = useState<Render[]>([])
   const [selected, setSelected] = useState<number[]>([])
+  const [year, setYear] = useState('all')
   const [format, setFormat] = useState<'9x16' | '16x9'>('9x16')
   const [shuffle, setShuffle] = useState(true)
   const [titles, setTitles] = useState(false)
@@ -94,6 +95,16 @@ export default function MomentsVideoPage() {
     const imgs = selected.length - vids
     return Math.round(imgs * 1.11 + vids * 9 + 4)
   }, [selected, moments])
+
+  // Godine eventa (najnovija prva) i momenti odabrane godine
+  const years = useMemo(() => [...new Set(moments.map(m => m.start_at?.slice(0, 4)).filter(Boolean))].sort().reverse() as string[], [moments])
+  const visible = useMemo(() => year === 'all' ? moments : moments.filter(m => m.start_at?.startsWith(year)), [moments, year])
+  const pickYear = (y: string) => {
+    setYear(y)
+    // odabir ostaje samo unutar vidljive godine
+    const ids = new Set((y === 'all' ? moments : moments.filter(m => m.start_at?.startsWith(y))).map(m => m.id))
+    setSelected(s => s.filter(id => ids.has(id)))
+  }
 
   async function create() {
     setCreating(true)
@@ -231,9 +242,14 @@ export default function MomentsVideoPage() {
               <Type size={14} /> Titles
             </label>
             <div className="flex gap-2 flex-wrap">
-              <button onClick={() => setSelected(moments.map(m => m.id))} className="px-3 py-2 rounded-xl text-xs font-semibold"
-                style={{ background: 'var(--background)', border: '1px solid var(--border)' }}>Select all ({moments.length})</button>
-              <button onClick={() => setSelected(moments.slice(0, 40).map(m => m.id))} className="px-3 py-2 rounded-xl text-xs font-semibold"
+              <select value={year} onChange={e => pickYear(e.target.value)} className="px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                style={{ background: 'var(--background)', border: '1px solid var(--border)', color: 'inherit' }}>
+                <option value="all">All years ({moments.length})</option>
+                {years.map(y => <option key={y} value={y}>{y} ({moments.filter(m => m.start_at?.startsWith(y)).length})</option>)}
+              </select>
+              <button onClick={() => setSelected(visible.map(m => m.id))} className="px-3 py-2 rounded-xl text-xs font-semibold"
+                style={{ background: 'var(--background)', border: '1px solid var(--border)' }}>Select all ({visible.length})</button>
+              <button onClick={() => setSelected(visible.slice(0, 40).map(m => m.id))} className="px-3 py-2 rounded-xl text-xs font-semibold"
                 style={{ background: 'var(--background)', border: '1px solid var(--border)' }}>Latest 40</button>
               <button onClick={() => setSelected([])} className="px-3 py-2 rounded-xl text-xs font-semibold"
                 style={{ background: 'var(--background)', border: '1px solid var(--border)' }}>Clear</button>
@@ -258,7 +274,7 @@ export default function MomentsVideoPage() {
 
           {/* Odabir Momentsa */}
           <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))' }}>
-            {moments.map(m => {
+            {visible.map(m => {
               const n = selected.indexOf(m.id)
               const on = n > -1
               return (
