@@ -83,8 +83,9 @@ class Renderer
         $this->gradient = $this->napraviGradijent();
         $plan = $this->planiraj($items);
 
-        $segs = [];
-        $durs = [];
+        // cover kao u aplikaciji (neonski znak, FITMEET, slogan), ujedno dobar kadar za naslovnu sliku
+        $segs = [$this->tmp . '/uvod.mp4'];
+        $durs = [$this->uvod($segs[0])];
         $ukupno = count($plan) + 1;
         foreach ($plan as $i => $scena) {
             $file = sprintf('%s/seg%03d.mp4', $this->tmp, $i);
@@ -375,6 +376,40 @@ class Renderer
     }
 
     /** Završna kartica: logo + fitmeet.fit. */
+    /** Cover na početku: crno, zeleni sjaj, znak iz splasha aplikacije uđe i naraste, pa FITMEET i slogan. */
+    private function uvod(string $file): float
+    {
+        $W = $this->W;
+        $H = $this->H;
+        $D = 2.8 + self::T;
+        $L = (int) round($this->portrait ? $W * 0.52 : $H * 0.36) & ~1;      // znak
+        $tw = (int) round($this->portrait ? $W * 0.56 : $H * 0.46) & ~1;     // FITMEET (uvod-tekst.png 430×156)
+        $th = (int) round($tw * 156 / 430);
+        $ly = (int) round($H / 2 - $L / 2 - ($this->portrait ? 200 : 120));
+        $ty = $ly + $L + ($this->portrait ? 30 : 10);
+        $sy = $ty + $th + ($this->portrait ? 20 : 5);
+        $fs = $this->portrait ? 46 : 38;
+        $G = $L * 2;   // zeleni sjaj iza znaka
+        $txt = $this->tekstDatoteka('uvod', 'Find your people. Move together.');
+        $in = [
+            '-loop', '1', '-framerate', (string) self::FPS, '-t', $this->n($D), '-i', $this->assets . '/uvod-znak.png',
+            '-loop', '1', '-framerate', (string) self::FPS, '-t', $this->n($D), '-i', $this->assets . '/uvod-tekst.png',
+        ];
+        $f = 'color=c=black:s=' . $W . 'x' . $H . ':r=' . self::FPS . ':d=' . $this->n($D) . '[bg];'
+            . "[0:v]format=rgba,split[z1][z2];"
+            . "[z1]scale=$G:$G,boxblur=60:2,colorchannelmixer=aa=0.45,fade=t=in:st=0.1:d=1.2:alpha=1[sjaj];"
+            . "[z2]scale=w='$L*(0.78+0.22*min(t/1.1,1))':h=-2:eval=frame,fade=t=in:st=0.1:d=0.7:alpha=1[zn];"
+            . "[1:v]scale=$tw:$th,format=rgba,fade=t=in:st=0.8:d=0.6:alpha=1[tx];"
+            . "[bg][sjaj]overlay=x=(W-w)/2:y=" . ($ly + $L / 2 - $G / 2) . ":shortest=1[b1];"
+            . "[b1][zn]overlay=x=(W-w)/2:y=$ly+($L-h)/2:shortest=1[b2];"
+            . "[b2][tx]overlay=x=(W-w)/2:y=$ty:shortest=1,"
+            . "drawtext=fontfile='" . $this->esc($this->font) . "':textfile='" . $this->esc($txt) . "':fontsize=$fs:fontcolor=white@0.85"
+            . ":x=(w-text_w)/2:y=$sy:alpha='clip((t-1.3)/0.6,0,1)',format=yuv420p[v]";
+        $this->ffmpeg(array_merge($in, ['-filter_complex', $f, '-map', '[v]', '-t', $this->n($D)], $this->videoOpcije(16), [$file]));
+
+        return $D;
+    }
+
     private function outro(string $file): float
     {
         $W = $this->W;
@@ -413,7 +448,7 @@ class Renderer
         $prijelaz = null;
         for ($i = 1; $i < $n; $i++) {
             $offset += $durs[$i - 1] - self::T;
-            $prijelaz = $i === $n - 1 ? 'fadeblack' : $this->izaberi(self::TRANSITIONS, $prijelaz);
+            $prijelaz = $i === $n - 1 ? 'fadeblack' : ($i === 1 ? 'fade' : $this->izaberi(self::TRANSITIONS, $prijelaz));
             $f .= $zadnji . "[$i:v]xfade=transition=$prijelaz:duration=" . self::T . ':offset=' . $this->n($offset) . "[x$i];";
             $zadnji = "[x$i]";
         }
@@ -431,10 +466,11 @@ class Renderer
             : array_push($in, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo');
         $mx = $this->portrait ? 36 : 44;
         $my = $this->portrait ? 150 : 36;
+        $pocetak = $this->n($durs[0] - self::T * 0.5);              // znak u kutu tek nakon covera
         $kraj = $this->n($ukupno - $durs[$n - 1] + 0.2);
         $f .= "[$zi:v]scale=$zw:-1,format=rgba,split[z1][z2];[z1]colorchannelmixer=rr=0:gg=0:bb=0:aa=0.55,boxblur=6:2[sj];[sj][z2]overlay[zig];"
-            . "$zadnji" . "[$pi:v]overlay=x=W-w-(" . ($mx - $pad) . "):y=" . ($my - $pad) . ":shortest=1:enable='lt(t,$kraj)'[pod];"
-            . "[pod][zig]overlay=x=W-w-$mx:y=$my:shortest=1:enable='lt(t,$kraj)',format=yuv420p[v];"
+            . "$zadnji" . "[$pi:v]overlay=x=W-w-(" . ($mx - $pad) . "):y=" . ($my - $pad) . ":shortest=1:enable='between(t,$pocetak,$kraj)'[pod];"
+            . "[pod][zig]overlay=x=W-w-$mx:y=$my:shortest=1:enable='between(t,$pocetak,$kraj)',format=yuv420p[v];"
             . "[$mi:a]atrim=0:" . $this->n($ukupno) . ',asetpts=PTS-STARTPTS,afade=t=in:d=0.4,afade=t=out:st=' . $this->n(max(0, $ukupno - 2.5)) . ':d=2.5[a]';
 
         $this->ffmpeg(array_merge($in, [
