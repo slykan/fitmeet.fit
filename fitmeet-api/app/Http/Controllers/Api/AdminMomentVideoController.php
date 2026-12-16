@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\MomentVideo;
+use App\Services\MomentsVideo\Glazba;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -56,6 +57,7 @@ class AdminMomentVideoController extends Controller
             'format'      => ['required', 'in:9x16,16x9'],
             'shuffle'     => ['boolean'],
             'titles'      => ['boolean'],
+            'music'       => ['nullable', 'in:' . implode(',', Glazba::kljucevi())],
         ]);
 
         if (MomentVideo::whereIn('status', ['queued', 'rendering'])->count() >= 3) {
@@ -68,6 +70,7 @@ class AdminMomentVideoController extends Controller
             'event_ids' => array_values($data['event_ids']),
             'shuffle'   => $data['shuffle'] ?? true,
             'titles'    => $data['titles'] ?? false,
+            'music'     => $data['music'] ?? 'good-days',
             'status'    => 'queued',
             'key'       => Str::random(32),
         ]);
@@ -86,6 +89,26 @@ class AdminMomentVideoController extends Controller
         $video->delete();
 
         return response()->json(['ok' => true]);
+    }
+
+    /** Popis glazbe za odabir (s linkom za preslušavanje). */
+    public function music(): JsonResponse
+    {
+        return response()->json(collect(Glazba::PJESME)->map(fn ($p, $slug) => [
+            'slug'        => $slug,
+            'title'       => $p['title'],
+            'artist'      => $p['artist'],
+            'preview_url' => url('/api/moment-music/' . $slug),
+        ])->values());
+    }
+
+    /** Preslušavanje pjesme (javno: <audio> ne šalje Bearer token; samo pjesme s popisa, besplatne licence). */
+    public function musicFile(string $slug): BinaryFileResponse
+    {
+        $put = Glazba::put($slug);
+        abort_unless($put, 404);
+
+        return response()->file($put, ['Content-Type' => 'audio/mpeg', 'Cache-Control' => 'public, max-age=86400']);
     }
 
     /** Javno preuzimanje uz tajni ključ (preglednik ne šalje Bearer token na običnom linku). */
@@ -112,6 +135,8 @@ class AdminMomentVideoController extends Controller
             'error'        => $v->status === 'failed' ? Str::limit((string) $v->error, 300) : null,
             'preview_url'  => $v->status === 'ready' && $v->path ? url('/storage/' . $v->path) : null,
             'download_url' => $v->downloadUrl(),
+            'music'        => $v->music,
+            'description'  => Glazba::opis($v->music, $v->format),
             'created_at'   => $v->created_at,
         ];
     }

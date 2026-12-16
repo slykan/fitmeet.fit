@@ -49,6 +49,7 @@ class Renderer
     private string $assets;
     private string $font;
     private string $gradient;
+    private ?string $glazba = null;
     /** @var callable|null */
     private $progress;
 
@@ -64,8 +65,9 @@ class Renderer
      * @param array<int, array<string, mixed>> $items
      * @return float trajanje gotovog videa u sekundama
      */
-    public function render(array $items, string $format, string $out, string $tmpDir, ?callable $progress = null, int $seed = 0): float
+    public function render(array $items, string $format, string $out, string $tmpDir, ?callable $progress = null, int $seed = 0, ?string $glazba = null): float
     {
+        $this->glazba = $glazba;  // mp3 ili null = bez glazbe (tihi zvuk)
         if (count($items) < 1) {
             throw new RuntimeException('Nema Momentsa za video.');
         }
@@ -416,16 +418,23 @@ class Renderer
             $zadnji = "[x$i]";
         }
 
-        // FitMeet znak u gornjem desnom kutu (s mekom sjenom), skriva se na završnoj kartici
+        // FitMeet znak u gornjem desnom kutu (s mekom sjenom i prozirnom tamnom podlogom), skriva se na završnoj kartici
         $zi = $n;
-        $mi = $n + 1;
-        array_push($in, '-loop', '1', '-i', $this->assets . '/zig.png', '-stream_loop', '-1', '-i', $this->assets . '/glazba.mp3');
+        $pi = $n + 1;
+        $mi = $n + 2;
         $zw = $this->portrait ? 340 : 380;
+        $zh = (int) round($zw * 156 / 578);   // zig.png je 578×156
+        $pad = 46;                              // podloga je veća od znaka, rub se razmaže u prozirno
+        array_push($in, '-loop', '1', '-i', $this->assets . '/zig.png', '-loop', '1', '-i', $this->napraviPodlogu($zw + 2 * $pad, $zh + 2 * $pad, $pad));
+        $this->glazba
+            ? array_push($in, '-stream_loop', '-1', '-i', $this->glazba)
+            : array_push($in, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo');
         $mx = $this->portrait ? 36 : 44;
         $my = $this->portrait ? 150 : 36;
         $kraj = $this->n($ukupno - $durs[$n - 1] + 0.2);
         $f .= "[$zi:v]scale=$zw:-1,format=rgba,split[z1][z2];[z1]colorchannelmixer=rr=0:gg=0:bb=0:aa=0.55,boxblur=6:2[sj];[sj][z2]overlay[zig];"
-            . "$zadnji" . "[zig]overlay=x=W-w-$mx:y=$my:shortest=1:enable='lt(t,$kraj)',format=yuv420p[v];"
+            . "$zadnji" . "[$pi:v]overlay=x=W-w-(" . ($mx - $pad) . "):y=" . ($my - $pad) . ":shortest=1:enable='lt(t,$kraj)'[pod];"
+            . "[pod][zig]overlay=x=W-w-$mx:y=$my:shortest=1:enable='lt(t,$kraj)',format=yuv420p[v];"
             . "[$mi:a]atrim=0:" . $this->n($ukupno) . ',asetpts=PTS-STARTPTS,afade=t=in:d=0.4,afade=t=out:st=' . $this->n(max(0, $ukupno - 2.5)) . ':d=2.5[a]';
 
         $this->ffmpeg(array_merge($in, [
@@ -526,6 +535,33 @@ class Renderer
             $a = $y / ($gh - 1);
             $a = $a * $a * 0.8;   // 0 → 0,8 crne
             imagefilledrectangle($im, 0, $y, $this->W - 1, $y, imagecolorallocatealpha($im, 0, 0, 0, (int) round(127 * (1 - $a))));
+        }
+        imagepng($im, $file);
+        imagedestroy($im);
+
+        return $file;
+    }
+
+    /** Meka tamna podloga iza znaka: zaobljeni pravokutnik s rubom koji prelazi u prozirno. */
+    private function napraviPodlogu(int $w, int $h, int $rub): string
+    {
+        $file = $this->tmp . "/podloga-{$w}x{$h}.png";
+        if (is_file($file)) {
+            return $file;
+        }
+        $im = imagecreatetruecolor($w, $h);
+        imagealphablending($im, false);
+        imagesavealpha($im, true);
+        $max = 0.42;   // najtamniji dio u sredini (0 = prozirno, 1 = crno)
+        for ($y = 0; $y < $h; $y++) {
+            for ($x = 0; $x < $w; $x++) {
+                // udaljenost od unutarnjeg pravokutnika (0 unutra, raste prema rubu slike)
+                $dx = max($rub - $x, 0, $x - ($w - 1 - $rub));
+                $dy = max($rub - $y, 0, $y - ($h - 1 - $rub));
+                $t = min(1, sqrt($dx * $dx + $dy * $dy) / $rub);
+                $a = $max * (1 - $t * $t * (3 - 2 * $t));   // smoothstep prema prozirnom
+                imagesetpixel($im, $x, $y, imagecolorallocatealpha($im, 0, 0, 0, (int) round(127 * (1 - $a))));
+            }
         }
         imagepng($im, $file);
         imagedestroy($im);

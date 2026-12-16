@@ -1,9 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, Check, Download, Film, Loader2, Play, Shuffle, Trash2, Type } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Download, Film, Loader2, Music, Pause, Play, Shuffle, Trash2, Type, VolumeX } from 'lucide-react'
 import { Navbar } from '@/components/navbar'
 import api from '@/lib/api'
 import { useAuthStore } from '@/store/auth'
@@ -27,7 +27,16 @@ interface Render {
   error: string | null
   preview_url: string | null
   download_url: string | null
+  music: string
+  description: string
   created_at: string
+}
+
+interface Track {
+  slug: string
+  title: string
+  artist: string
+  preview_url: string
 }
 
 const FORMATS = [
@@ -58,6 +67,11 @@ export default function MomentsVideoPage() {
   const [format, setFormat] = useState<'9x16' | '16x9'>('9x16')
   const [shuffle, setShuffle] = useState(true)
   const [titles, setTitles] = useState(false)
+  const [tracks, setTracks] = useState<Track[]>([])
+  const [music, setMusic] = useState('good-days')
+  const [playing, setPlaying] = useState<string | null>(null)
+  const [copied, setCopied] = useState<number | null>(null)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
@@ -73,8 +87,8 @@ export default function MomentsVideoPage() {
     if (!mounted) return
     if (!token) { router.replace('/login?redirect=/admin/moments-video'); return }
     if (user && !user.is_admin) { router.replace('/'); return }
-    Promise.all([api.get('/admin/moments'), api.get('/admin/moment-videos')])
-      .then(([m, r]) => { setMoments(m.data); setRenders(r.data) })
+    Promise.all([api.get('/admin/moments'), api.get('/admin/moment-videos'), api.get('/admin/moment-music')])
+      .then(([m, r, t]) => { setMoments(m.data); setRenders(r.data); setTracks(t.data) })
       .finally(() => setLoading(false))
   }, [mounted, token, user, router])
 
@@ -85,6 +99,23 @@ export default function MomentsVideoPage() {
     const t = setInterval(() => { loadRenders().catch(() => {}) }, 4000)
     return () => clearInterval(t)
   }, [busy, loadRenders])
+
+  // preslušavanje: isti gumb pokreće i zaustavlja, nova pjesma zaustavi prethodnu
+  const preview = (t: Track) => {
+    const a = audioRef.current ?? (audioRef.current = new Audio())
+    if (playing === t.slug) { a.pause(); setPlaying(null); return }
+    a.src = t.preview_url
+    a.currentTime = 0
+    a.onended = () => setPlaying(null)
+    a.play().then(() => setPlaying(t.slug)).catch(() => setPlaying(null))
+  }
+  useEffect(() => () => { audioRef.current?.pause() }, [])
+
+  const copyDescription = async (r: Render) => {
+    await navigator.clipboard.writeText(r.description).catch(() => {})
+    setCopied(r.id)
+    setTimeout(() => setCopied(c => (c === r.id ? null : c)), 2000)
+  }
 
   const toggle = (id: number) =>
     setSelected(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id]))
@@ -110,7 +141,7 @@ export default function MomentsVideoPage() {
     setCreating(true)
     setError('')
     try {
-      await api.post('/admin/moment-videos', { event_ids: selected, format, shuffle, titles })
+      await api.post('/admin/moment-videos', { event_ids: selected, format, shuffle, titles, music })
       await loadRenders()
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (e: unknown) {
@@ -214,11 +245,55 @@ export default function MomentsVideoPage() {
                       </div>
                     </div>
                     {r.error && <p className="text-xs text-red-400 mt-2 break-words">{r.error}</p>}
+                    {r.status === 'ready' && r.description && (
+                      <div className="mt-3">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>YouTube description</span>
+                          <button onClick={() => copyDescription(r)} className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold hover:opacity-80"
+                            style={{ background: 'var(--background)', border: '1px solid var(--border)', color: copied === r.id ? 'var(--primary)' : undefined }}>
+                            {copied === r.id ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
+                          </button>
+                        </div>
+                        <textarea readOnly value={r.description} rows={6} onFocus={e => e.currentTarget.select()}
+                          className="w-full rounded-xl p-2 text-xs resize-none"
+                          style={{ background: 'var(--background)', border: '1px solid var(--border)', color: 'inherit', fontFamily: 'inherit' }} />
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
             </div>
           )}
+
+          {/* Glazba: odabir s preslušavanjem */}
+          <div className="rounded-2xl border p-5 mb-4" style={card}>
+            <div className="flex items-center gap-2 mb-3 text-sm font-semibold"><Music size={15} style={{ color: 'var(--primary)' }} /> Music</div>
+            <div className="flex flex-wrap gap-2">
+              {tracks.map(t => {
+                const on = music === t.slug
+                return (
+                  <div key={t.slug} className="flex items-center rounded-xl overflow-hidden"
+                    style={on ? { border: '1px solid var(--primary)', background: 'rgba(57,255,20,0.12)' } : { border: '1px solid var(--border)', background: 'var(--background)' }}>
+                    <button onClick={() => preview(t)} className="p-2.5 hover:opacity-80" title={playing === t.slug ? 'Stop' : 'Listen'}
+                      style={{ color: playing === t.slug ? 'var(--primary)' : 'var(--text-muted)' }}>
+                      {playing === t.slug ? <Pause size={14} /> : <Play size={14} />}
+                    </button>
+                    <button onClick={() => setMusic(t.slug)} className="pr-3 py-2 text-left text-xs">
+                      <span className="font-semibold" style={{ color: on ? 'var(--primary)' : 'var(--text)' }}>{t.title}</span>
+                      <span className="block" style={{ color: 'var(--text-muted)' }}>{t.artist}</span>
+                    </button>
+                  </div>
+                )
+              })}
+              <button onClick={() => setMusic('none')} className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold"
+                style={music === 'none' ? { border: '1px solid var(--primary)', background: 'rgba(57,255,20,0.12)', color: 'var(--primary)' } : { border: '1px solid var(--border)', background: 'var(--background)' }}>
+                <VolumeX size={14} /> No music
+              </button>
+            </div>
+            <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }}>
+              Free To Use music: paste the YouTube description (shown under each video, with the music credit) before publishing, so YouTube does not block the Short.
+            </p>
+          </div>
 
           {/* Postavke */}
           <div className="rounded-2xl border p-5 mb-6 flex flex-wrap items-center gap-4 sticky top-16 z-20" style={card}>

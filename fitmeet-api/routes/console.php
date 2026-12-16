@@ -530,7 +530,7 @@ Artisan::command('moments:video-red', function () {
                 $zadnji = $p;
                 $video->update(['progress' => $p]);
             }
-        }, $video->id);
+        }, $video->id, \App\Services\MomentsVideo\Glazba::put($video->music));
         $video->update(['status' => 'ready', 'progress' => 100, 'path' => $rel, 'duration' => $trajanje, 'size' => $disk->size($rel)]);
         $this->info("Video {$video->id}: " . round($trajanje, 1) . ' s');
     } catch (\Throwable $ex) {
