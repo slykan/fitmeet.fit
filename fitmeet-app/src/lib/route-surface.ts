@@ -1,5 +1,6 @@
 import type { TrackSegment } from '@/src/lib/gpx'
 import { yieldToMain } from '@/src/lib/async-chunk'
+import { api } from '@/src/lib/api'
 
 export type SurfaceKind = 'paved' | 'unpaved' | 'trail' | 'unknown'
 
@@ -28,12 +29,6 @@ interface OverpassWay {
   tags?: Record<string, string>
   geometry?: Array<{ lat: number; lon: number }>
 }
-
-const OVERPASS_ENDPOINTS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://overpass.openstreetmap.ru/api/interpreter',
-]
 
 const SURFACE_META: Record<SurfaceKind, { label: string; color: string; dashArray?: string }> = {
   paved: { label: 'Paved road', color: '#6cff2f' },
@@ -185,17 +180,6 @@ function nearestSurfaceKind(point: Point, grid: SurfaceGrid): SurfaceKind {
   return bestDistance <= 35 ? bestKind : 'unknown'
 }
 
-function bboxFor(track: Point[]) {
-  const lats = track.map(point => point[0])
-  const lngs = track.map(point => point[1])
-  return {
-    south: Math.min(...lats) - 0.01,
-    west: Math.min(...lngs) - 0.01,
-    north: Math.max(...lats) + 0.01,
-    east: Math.max(...lngs) + 0.01,
-  }
-}
-
 function buildSurfaceSegments(track: Point[], kinds: SurfaceKind[], sampleIndexes?: number[]): SurfaceSegment[] {
   if (track.length < 2 || kinds.length < 2) return []
   const segments: SurfaceSegment[] = []
@@ -249,51 +233,16 @@ function buildSummary(segments: SurfaceSegment[]): SurfaceSummaryItem[] {
     .filter(item => item.distanceKm > 0)
 }
 
-async function fetchOverpass(query: string): Promise<{ elements?: OverpassWay[] }> {
-  let lastError: unknown = null
-
-  for (const endpoint of OVERPASS_ENDPOINTS) {
-    try {
-      const getResponse = await fetch(`${endpoint}?data=${encodeURIComponent(query)}`, {
-        headers: {
-          Accept: 'application/json',
-          'User-Agent': 'FitMeet/1.0 route-surface',
-        },
-      })
-      if (getResponse.ok) return await getResponse.json()
-      lastError = new Error(`Overpass GET failed: ${getResponse.status}`)
-    } catch (error) {
-      lastError = error
-    }
-
-    try {
-      const postResponse = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-          'User-Agent': 'FitMeet/1.0 route-surface',
-        },
-        body: `data=${encodeURIComponent(query)}`,
-      })
-      if (postResponse.ok) return await postResponse.json()
-      lastError = new Error(`Overpass POST failed: ${postResponse.status}`)
-    } catch (error) {
-      lastError = error
-    }
-  }
-
-  throw lastError instanceof Error ? lastError : new Error('Overpass request failed')
-}
-
 export async function analyzeRouteSurface(track: Point[]): Promise<SurfaceAnalysis | null> {
   const sampledInfo = sampleTrackWithIndexes(track)
   const sampled = sampledInfo.points
   if (sampled.length < 2) return null
 
-  const { south, west, north, east } = bboxFor(sampled)
-  const query = `[out:json][timeout:10];way["highway"](${south},${west},${north},${east});out tags geom;`
-  const data = await fetchOverpass(query)
+  // Our API (api.fitmeet.fit/api/route-surface) queries Overpass only for roads within 30 m of the route,
+  // tries several Overpass servers and caches the result for 30 days. The public Overpass instances are
+  // often overloaded and could hang forever, leaving the map's loading spinner stuck; the client timeout
+  // guarantees the caller's .finally() runs.
+  const { data } = await api.post<{ elements?: OverpassWay[] }>('/route-surface', { points: sampled }, { timeout: 45000 })
   const ways = data.elements?.filter(way => way.geometry && way.geometry.length >= 2) ?? []
   if (ways.length === 0) return null
 

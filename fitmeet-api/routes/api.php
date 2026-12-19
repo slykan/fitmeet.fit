@@ -265,3 +265,6 @@ Route::get('/moment-videos/{video}/download', [\App\Http\Controllers\Api\AdminMo
 // Puls statistika preko vlastite domene (fitmeet.fit web → api.fitmeet.fit/api/s/…), bez auth i sesije
 Route::get('/s/app.js', [\App\Http\Controllers\Api\PulsProxyController::class, 'skripta']);
 Route::post('/s/e', [\App\Http\Controllers\Api\PulsProxyController::class, 'dogadaj'])->middleware('throttle:120,1');
+
+// Podloga ceste uz GPX rutu (Overpass posrednik s cacheom), bez auth
+Route::post('/route-surface', [\App\Http\Controllers\Api\RouteSurfaceController::class, 'show'])->middleware('throttle:30,1');

@@ -1,5 +1,6 @@
 import type { TrackSegment } from '@/lib/parse-gpx'
 import { yieldToMain } from '@/lib/async-chunk'
+import api from '@/lib/api'
 
 export type SurfaceKind = 'paved' | 'unpaved' | 'trail' | 'unknown'
 
@@ -179,16 +180,6 @@ function nearestSurfaceKind(point: Point, grid: SurfaceGrid): SurfaceKind {
   return bestDistance <= 35 ? bestKind : 'unknown'
 }
 
-function bboxFor(track: Point[]) {
-  const lats = track.map(point => point[0])
-  const lngs = track.map(point => point[1])
-  const south = Math.min(...lats) - 0.01
-  const north = Math.max(...lats) + 0.01
-  const west = Math.min(...lngs) - 0.01
-  const east = Math.max(...lngs) + 0.01
-  return { south, west, north, east }
-}
-
 function buildSurfaceSegments(track: Point[], kinds: SurfaceKind[], sampleIndexes?: number[]): SurfaceSegment[] {
   if (track.length < 2 || kinds.length < 2) return []
   const segments: SurfaceSegment[] = []
@@ -247,20 +238,11 @@ export async function analyzeRouteSurface(track: Point[]): Promise<SurfaceAnalys
   const sampled = sampledInfo.points
   if (sampled.length < 2) return null
 
-  const { south, west, north, east } = bboxFor(sampled)
-  const query = `[out:json][timeout:10];way["highway"](${south},${west},${north},${east});out tags geom;`
-  // The [timeout:10] above only bounds Overpass's own server-side processing —
-  // it does nothing if the request itself never gets a response (the public
-  // overpass-api.de instance is frequently overloaded/unreachable). Without a
-  // client-side abort, that fetch can hang forever, which means the caller's
-  // .finally(() => setSurfaceLoading(false)) never runs and the map's loading
-  // overlay is stuck showing indefinitely instead of just failing this route's
-  // surface analysis and moving on.
-  const response = await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`, {
-    signal: AbortSignal.timeout(15000),
-  })
-  if (!response.ok) throw new Error(`Overpass request failed: ${response.status}`)
-  const data = await response.json() as { elements?: OverpassWay[] }
+  // Our API (api.fitmeet.fit/api/route-surface) queries Overpass only for roads within 30 m of the route,
+  // tries several Overpass servers and caches the result for 30 days. The public Overpass instances are
+  // often overloaded and could hang forever, leaving the map's loading spinner stuck; the client timeout
+  // guarantees the caller's .finally() runs.
+  const { data } = await api.post<{ elements?: OverpassWay[] }>('/route-surface', { points: sampled }, { timeout: 45000 })
   const ways = data.elements?.filter(way => way.geometry && way.geometry.length >= 2) ?? []
   if (ways.length === 0) return null
 
