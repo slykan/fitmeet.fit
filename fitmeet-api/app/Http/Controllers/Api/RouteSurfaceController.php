@@ -76,7 +76,7 @@ class RouteSurfaceController extends Controller
             }
         }
 
-        Cache::put($key . ':fail', true, now()->addMinutes(10));
+        Cache::put($key . ':fail', true, now()->addMinutes(2));
 
         return response()->json(['message' => 'Surface data unavailable'], 503);
     }
